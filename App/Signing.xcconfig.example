@@ -1,0 +1,6 @@
+// Copy to Signing.xcconfig (gitignored) and fill in your own values.
+//   cp App/Signing.xcconfig.example App/Signing.xcconfig
+// DEVELOPMENT_TEAM is your 10-char Apple Developer Team ID (Xcode → Settings →
+// Accounts, or the Apple Developer portal). The bundle id must be unique to you.
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.example.MFSync

@@ -1,0 +1,45 @@
+name: CI
+
+# Tier-3 gate (docs/DEV_LOOP.md). The engine is pure SwiftPM, so it tests on any
+# hosted macOS runner. The iOS app builds from the xcodegen spec.
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+# Least privilege: CI only reads the repo (no writes to contents, issues, PRs…).
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    name: Engine — swift test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Swift version
+        run: swift --version
+      - name: Build
+        run: swift build
+      - name: Test
+        run: swift test
+      - name: Eval (skips without a golden)
+        run: ./scripts/eval.sh
+
+# ── iOS app build — gated to the LOCAL pre-commit, not hosted CI ──────────────
+# The app targets the latest iOS (26), but GitHub's macos-15 image ships Xcode 16
+# (max iOS 18 SDK), so it can't build this target. scripts/pre-commit is the iOS
+# gate until a hosted runner ships Xcode 26. To enable on a self-hosted runner:
+#
+#   ios-app:
+#     runs-on: [self-hosted, macos, xcode-26]
+#     steps:
+#       - uses: actions/checkout@v4
+#       - run: brew install xcodegen && (cd App && xcodegen generate)
+#       - run: |
+#           xcodebuild build -project App/MFSync.xcodeproj -scheme MFSync \
+#             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO

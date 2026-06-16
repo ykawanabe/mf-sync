@@ -1,0 +1,53 @@
+name: MFSync
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  MFSyncKit:
+    path: ..
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # Sign-free ONLY for the simulator (keeps unsigned sim + pre-commit/CI builds
+    # green); real-device builds sign normally with the team + auto provisioning.
+    # DEVELOPMENT_TEAM + PRODUCT_BUNDLE_IDENTIFIER come from App/Signing.xcconfig
+    # (gitignored — copy Signing.xcconfig.example and fill in your own).
+    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "NO"
+    "CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]": "NO"
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": ""
+targets:
+  MFSync:
+    type: application
+    platform: iOS
+    sources:
+      - MFSync
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    settings:
+      base:
+        INFOPLIST_FILE: MFSync/Info.plist
+        CODE_SIGN_ENTITLEMENTS: MFSync/MFSync.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: "NO"
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+    dependencies:
+      - package: MFSyncKit
+        product: MFSyncKit
+  MFSyncTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - MFSyncTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.MFSyncTests
+        GENERATE_INFOPLIST_FILE: "YES"
+    dependencies:
+      - target: MFSync
+      - package: MFSyncKit
+        product: MFSyncKit

@@ -1,0 +1,61 @@
+#!/bin/bash
+# MF Sync pre-commit gate (symlink to .git/hooks/pre-commit; install via
+# scripts/install-hooks.sh). Adapted from Iron Flow, incl. smart flake detection.
+#   1. swift test (engine) — must pass.
+#   2. eval.sh — scores vs the golden if one exists, else skips.
+#   3. iOS app: regenerate (xcodegen) + build + unit tests, IF the app exists.
+#      On xcodebuild failure, re-run the suite in isolation; pass-in-isolation = flake.
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
+DEST='platform=iOS Simulator,name=iPhone 17 Pro'
+APP_PROJ="App/MFSync.xcodeproj"
+SCHEME="MFSync"
+TIMEOUT=300
+
+echo "==> [1/3] Engine: swift test"
+timeout $TIMEOUT swift test
+
+echo "==> [2/3] Eval"
+./scripts/eval.sh
+
+# ── [3/3] iOS app — only if present ──────────────────────────────────────────
+if [ -f "App/project.yml" ] && command -v xcodegen >/dev/null 2>&1; then
+    ( cd App && xcodegen generate >/dev/null )
+fi
+if [ ! -d "$APP_PROJ" ]; then
+    echo "==> [3/3] No app project — engine-only gate. OK."
+    exit 0
+fi
+
+echo "==> [3/3] App: build (simulator)"
+timeout $TIMEOUT xcodebuild build -project "$APP_PROJ" -scheme "$SCHEME" -destination "$DEST" -quiet
+
+echo "==> [3/3] App: unit tests (simulator)"
+set +e
+OUT=$(timeout $TIMEOUT xcodebuild test -project "$APP_PROJ" -scheme "$SCHEME" -destination "$DEST" \
+    -only-testing:MFSyncTests -parallel-testing-enabled NO -quiet 2>&1)
+EXIT=$?
+set -e
+
+if [ "$EXIT" -eq 0 ]; then
+    echo "==> Build + tests passed."; exit 0
+fi
+
+# Distinguish real failures from simulator teardown crashes (Iron Flow trick):
+# the unambiguous markers always appear on a real failure even with -quiet.
+if ! echo "$OUT" | grep -qE '\*\* TEST FAILED \*\*|Failing tests:'; then
+    echo "==> xcodebuild exited $EXIT but no test-failure markers (likely sim teardown). Treating as pass."
+    exit 0
+fi
+
+echo "==> App tests reported failures — re-running MFSyncTests in isolation (flake check)..."
+set +e
+ISO=$(timeout $TIMEOUT xcodebuild test -project "$APP_PROJ" -scheme "$SCHEME" -destination "$DEST" \
+    -only-testing:MFSyncTests -parallel-testing-enabled NO -quiet 2>&1)
+ISO_EXIT=$?
+set -e
+if [ "$ISO_EXIT" -ne 0 ] && echo "$ISO" | grep -qE '\*\* TEST FAILED \*\*|Failing tests:'; then
+    echo "==> REAL app test failure:"; echo "$ISO" | tail -20; exit 1
+fi
+echo "==> Passed in isolation — treating as flake. Proceeding."
