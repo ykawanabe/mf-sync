@@ -40,4 +40,26 @@ struct SyncServiceTests {
         #expect(object["kcal_in"] == nil)
         #expect(object["protein_g"] == nil)
     }
+
+    @Test("write then read round-trips the records from disk")
+    func writeReadRoundTrip() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mf-sync-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let service = SyncService(directory: dir)
+        let records = [
+            DailyRecord(date: try tokyoDate(2026, 6, 15), weightKg: 66.4, kcalIn: 2100, proteinG: 160),
+            DailyRecord(date: try tokyoDate(2026, 6, 16), weightKg: 66.2, kcalIn: 2050, proteinG: 158),
+        ]
+        try service.write(records)
+        #expect(service.read() == records)
+    }
+
+    @Test("read returns empty when nothing has been synced yet")
+    func readEmptyDirectory() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mf-sync-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(SyncService(directory: dir).read().isEmpty)
+    }
 }

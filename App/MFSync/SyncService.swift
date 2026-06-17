@@ -57,4 +57,18 @@ struct SyncService {
             try Self.json(for: record, statsTimeZone: statsTimeZone).write(to: url, options: .atomic)
         }
     }
+
+    /// Read every previously-synced day-file back into engine records. Returns the
+    /// records sorted ascending by day; returns `[]` when nothing has been synced
+    /// yet (no folder / no files). Lets the dashboard restore its last cut review
+    /// on launch without re-reading HealthKit.
+    func read(statsTimeZone: TimeZone = DayFileDecoder.defaultStatsTimeZone) -> [DailyRecord] {
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil
+        ) else { return [] }
+        let datas = urls
+            .filter { $0.pathExtension == "json" }
+            .compactMap { try? Data(contentsOf: $0) }
+        return DayFileDecoder.decode(datas, statsTimeZone: statsTimeZone)
+    }
 }

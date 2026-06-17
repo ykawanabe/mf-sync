@@ -14,13 +14,28 @@ final class DashboardViewModel: ObservableObject {
     var config = MetricsEngine.Config(targetKg: 63.5, proteinFloorG: 155)
 
     private let health = HealthKitService()
+    private let sync = SyncService()
+
+    /// Restore the last cut review from the synced day-files on launch, so the
+    /// dashboard isn't blank after a relaunch (data persists in iCloud even when
+    /// the user doesn't press "Enable Sync" again). No-op while a sync is running,
+    /// and stays on `.idle` (the Enable Sync prompt) when nothing is synced yet.
+    func loadCached() {
+        guard phase == .idle else { return }
+        let records = sync.read()
+        guard let review = MetricsEngine.cutReview(records, config: config) else { return }
+        self.records = records
+        self.review = review
+        asOf = Self.dateString(review.date)
+        phase = .ready
+    }
 
     func enableSync() async {
         phase = .loading
         do {
             try await health.requestAuthorization()
             let records = try await health.readRecords()
-            try SyncService().write(records)
+            try sync.write(records)
             self.records = records
             guard let review = MetricsEngine.cutReview(records, config: config) else {
                 phase = .failed("No weigh-in yet — log a weight in MacroFactor / Withings, then sync again.")
@@ -110,6 +125,7 @@ struct DashboardView: View {
             .toolbar(.hidden, for: .navigationBar)
             .task {
                 if CommandLine.arguments.contains("--demo") { model.loadDemo() }
+                else { model.loadCached() }
             }
         }
     }
