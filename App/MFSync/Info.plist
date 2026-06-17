@@ -22,6 +22,8 @@
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>MF Sync reads your MacroFactor food log (calories and protein/carb/fat) from Apple Health to show it as a per-day list. Data stays on device / in your iCloud.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>MF Sync does not write to Apple Health — it only reads your MacroFactor food log. This permission is requested by the system but unused.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchScreen</key>
