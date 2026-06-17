@@ -1,66 +1,47 @@
-# MF Sync — Dev Loop (TDD + eval)
+# MF Sync — Dev Loop (TDD)
 
-Three tiers: a fast inner TDD loop, an accuracy eval against ground truth, and a pre-commit/CI gate. The eval tier is the unusual one. Instead of testing LLM prompt outputs, it validates the *numeric reconstruction accuracy* of `MetricsEngine` against MacroFactor's own computed values. Its job is to catch regressions in the core behavior that unit tests can't pin down, by scoring against ground truth. It's deterministic given fixtures and free (no paid API), so it can run in CI.
+Two tiers: a fast inner TDD loop on the pure engine, and a pre-commit/CI gate that
+also builds the app. There's no accuracy/eval tier anymore — MF Sync surfaces
+MacroFactor's own logged nutrition out of Apple Health verbatim (a passthrough of
+HealthKit's per-day sums), so there's nothing reconstructed to score against a
+golden. Correctness lives entirely in the unit tests.
 
 ```
-inner (sub-second)        →  eval (accuracy)           →  gate (pre-commit + CI)
-edit → swift test → fix      ./scripts/eval.sh             ./scripts/pre-commit
-MFSyncKit unit tests         vs MF Quick Export golden     build app + run all tests
+inner (sub-second)        →  gate (pre-commit + CI)
+edit → swift test → fix      ./scripts/pre-commit
+MFSyncKit unit tests         build app + run all tests
 ```
 
 ## Tier 1 — Inner loop (TDD on the pure core)
 The engine is a SwiftPM package, so the red-green loop is instant (no simulator).
 ```bash
 # red: write a failing test in Tests/MFSyncKitTests/
-swift test --filter TrendWeightTests        # just the one suite
-swift test                                   # whole package (<1s)
+swift test --filter Decoding        # just the one suite
+swift test                           # whole package (<1s)
 ```
 - Framework: **Swift Testing** (`@Test`, `#expect`) for new code.
-- Pure functions only here — `MetricsEngine`, EWMA, regression, cut metrics. No HealthKit, no I/O.
+- Pure functions only here — `DayFileDecoder`, `MetricsEngine.intakeReview`. No HealthKit, no I/O.
 - This is where TDD discipline applies: test first, implement to green.
 
-## Tier 2 — Eval loop (trend accuracy vs MacroFactor)
-Run when engine math changes (α, window W). The question it answers: does our reconstruction reproduce MacroFactor's trend within tolerance? In other words, is the number good enough to trust on a cut?
-
-```bash
-./scripts/eval.sh        # loads golden fixtures, runs engine, prints scorecard, exits 0/1
-```
-
-**Ground truth:** a **MacroFactor Quick Export** CSV (columns include `weight trend`, `scale weight`, `calories`). Checked into `Evals/fixtures/` (owner's own data).
-
-**Eval case** = a date-ordered series of raw inputs `(date, kcal_in, scale_weight)` plus the expected `mf_trend` per day. Runner feeds raw inputs through `MetricsEngine`, compares to MF's columns, scores:
-
-| Metric | Definition | Initial tolerance |
-|---|---|---|
-| trend max abs err | max_d \|trend_ours − mf_trend\| | ≤ 0.10 kg |
-| rate sign agreement | sign(slope_ours) == sign(mf slope) | 100% after warmup |
-
-- **Warmup:** ignore first 14 days (EWMA + glycogen/water noise). Logged, not silently dropped.
-- Output: per-metric pass/fail, the error numbers, and a `PASS/FAIL` summary line (e.g. `N/N eval cases passed`).
-- Tuning: adjust α / W to hit tolerances.
-- Deterministic and free (no API), so it can run in pre-commit/CI once a golden exists.
-
-## Tier 3 — Gate (pre-commit + CI)
+## Tier 2 — Gate (pre-commit + CI)
 `./scripts/pre-commit` (symlinked to `.git/hooks/pre-commit`):
 1. `swift test` (MFSyncKit unit) — must pass.
-2. `./scripts/eval.sh` — if a golden fixture exists, must pass (else skip with notice).
+2. `./scripts/eval.sh` — a no-op now (kept so the gate stays valid); prints a notice and exits 0.
 3. Build the iOS app: `xcodebuild -scheme MFSync -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet build`.
-4. App unit tests (HealthKit/Sync) via xcodebuild, skipping any live/E2E suites.
+4. App unit tests (Sync round-trip) via xcodebuild.
 5. **Smart flake detection**: on xcodebuild failure, re-run the failed suite in isolation; treat pass-in-isolation as a flake.
 
 `scripts/test.sh` tiers:
-- `unit` → `swift test` + app unit tests (~fast)
-- `fast` → unit + critical app UI smoke
-- `full` → everything incl. UI/E2E (pre-push)
+- `unit` → `swift test` (~fast, no sim)
+- `fast` → unit + iOS app build (simulator) [default]
+- `full` → unit + app build + app tests
 
 **CI** (`.github/workflows/ci.yml`):
-- Always: `swift test` on MFSyncKit (runs on any macOS/Linux runner) + `./scripts/eval.sh` (deterministic, no secrets needed once golden is committed).
+- Always: `swift test` on MFSyncKit (runs on any macOS/Linux runner).
 - iOS xcodebuild job: gated on a runner with the right Xcode/sim (kept as pre-commit-only until hosted Xcode is available).
 
 ## When to add what
 | You changed... | Add/run |
 |---|---|
-| Engine logic (EWMA, regression, metrics) | a unit test first (Tier 1) |
-| Estimator parameters or a new estimator | re-run Tier 2 evals; re-tune tolerances |
-| New golden export available | drop CSV in `Evals/fixtures/`, extend eval cases |
-| HealthKit read / iCloud write / UI | app unit test + Tier 3 build |
+| Engine logic (decoder, intake averages, protein floor) | a unit test first (Tier 1) |
+| HealthKit read / iCloud write / UI | app unit test + Tier 2 build |

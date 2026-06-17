@@ -1,13 +1,10 @@
 import Foundation
 
-/// The one decision-grade readout an agent (or the dashboard) consumes for the
-/// weekly cut review. Trend + rate + projection are the validated core, alongside
-/// the protein-floor status and the calorie/PFC averages.
-public struct CutReview: Equatable, Sendable {
+/// The readout an agent (or the CLI) consumes: the recent calorie/PFC averages
+/// over fully-logged days, plus protein-floor status. No body weight — that comes
+/// from a dedicated scale app (e.g. Withings), not from MacroFactor's food log.
+public struct IntakeReview: Equatable, Sendable {
     public let date: Date
-    public let trendKg: Double
-    public let rate: CutMetrics.Rate?
-    public let projection: CutMetrics.Projection?
     public let latestProteinG: Double?
     public let proteinFloorMet: Bool?
     /// Averages over recent fully-logged days — the "calorie trend" + PFC.
@@ -18,9 +15,6 @@ public struct CutReview: Equatable, Sendable {
 
     public init(
         date: Date,
-        trendKg: Double,
-        rate: CutMetrics.Rate?,
-        projection: CutMetrics.Projection?,
         latestProteinG: Double?,
         proteinFloorMet: Bool?,
         meanIntakeKcal: Double? = nil,
@@ -29,9 +23,6 @@ public struct CutReview: Equatable, Sendable {
         meanFatG: Double? = nil
     ) {
         self.date = date
-        self.trendKg = trendKg
-        self.rate = rate
-        self.projection = projection
         self.latestProteinG = latestProteinG
         self.proteinFloorMet = proteinFloorMet
         self.meanIntakeKcal = meanIntakeKcal
@@ -42,51 +33,32 @@ public struct CutReview: Equatable, Sendable {
 }
 
 public enum MetricsEngine {
+    /// Trailing window (days) the intake/PFC averages are taken over.
+    public static let defaultWindow = 14
+
+    /// Energy in below this (kcal/day) is treated as a forgotten / under-logged
+    /// day, not a real low day — no real eating day is under ~1000 kcal. Used to
+    /// exclude partial days from the protein-floor and PFC-average logic.
+    public static let minDailyIntakeKcal = 1000.0
+
     public struct Config: Equatable, Sendable {
-        public var targetKg: Double?
         public var proteinFloorG: Double?
         public var window: Int
-        /// Your MacroFactor targets — NOT synced from MF (Apple Health has no
-        /// adaptive targets), so set them by hand to see adherence.
-        public var targetKcal: Double?
-        public var targetProteinG: Double?
-        public var targetCarbG: Double?
-        public var targetFatG: Double?
 
-        public init(
-            targetKg: Double? = nil,
-            proteinFloorG: Double? = nil,
-            window: Int = CutMetrics.defaultWindow,
-            targetKcal: Double? = nil,
-            targetProteinG: Double? = nil,
-            targetCarbG: Double? = nil,
-            targetFatG: Double? = nil
-        ) {
-            self.targetKg = targetKg
+        public init(proteinFloorG: Double? = nil, window: Int = MetricsEngine.defaultWindow) {
             self.proteinFloorG = proteinFloorG
             self.window = window
-            self.targetKcal = targetKcal
-            self.targetProteinG = targetProteinG
-            self.targetCarbG = targetCarbG
-            self.targetFatG = targetFatG
         }
     }
 
-    /// Assemble the cut review, or nil if no day has a weigh-in.
-    public static func cutReview(_ records: [DailyRecord], config: Config = Config()) -> CutReview? {
-        let series = TrendWeight.series(records)
-        guard let last = series.last else { return nil }
-
-        let rate = CutMetrics.rate(records, window: config.window)
-
-        let projection = config.targetKg.flatMap {
-            CutMetrics.projection(records, targetKg: $0, window: config.window)
-        }
+    /// Assemble the intake review, or nil if there are no records at all.
+    public static func intakeReview(_ records: [DailyRecord], config: Config = Config()) -> IntakeReview? {
+        guard let last = records.max(by: { $0.date < $1.date }) else { return nil }
 
         // Protein floor from the latest day whose intake looks complete — a
         // forgotten/partial day's low protein shouldn't read as "below floor".
         let latestProtein = records
-            .filter { ($0.kcalIn ?? 0) >= CutMetrics.minDailyIntakeKcal && $0.proteinG != nil }
+            .filter { ($0.kcalIn ?? 0) >= minDailyIntakeKcal && $0.proteinG != nil }
             .max(by: { $0.date < $1.date })?
             .proteinG
 
@@ -97,20 +69,17 @@ public enum MetricsEngine {
 
         // Calorie trend + PFC: averages over recent FULLY-LOGGED days only —
         // forgotten/partial days would drag the average down with phantom values.
-        let intakeCutoff = last.date.addingTimeInterval(-Double(config.window - 1) * 86_400)
+        let cutoff = last.date.addingTimeInterval(-Double(config.window - 1) * 86_400)
         let completeDays = records.filter {
-            $0.date >= intakeCutoff && ($0.kcalIn ?? 0) >= CutMetrics.minDailyIntakeKcal
+            $0.date >= cutoff && ($0.kcalIn ?? 0) >= minDailyIntakeKcal
         }
         func mean(_ value: (DailyRecord) -> Double?) -> Double? {
             let values = completeDays.compactMap(value)
             return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
         }
 
-        return CutReview(
+        return IntakeReview(
             date: last.date,
-            trendKg: last.trendKg,
-            rate: rate,
-            projection: projection,
             latestProteinG: latestProtein,
             proteinFloorMet: proteinFloorMet,
             meanIntakeKcal: mean { $0.kcalIn },

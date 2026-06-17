@@ -4,12 +4,13 @@ import MFSyncKit
 #if canImport(HealthKit)
 import HealthKit
 
-/// Reads MacroFactor nutrition (dietary energy + protein) and body weight out of
-/// Apple Health and assembles them into `[DailyRecord]` for the engine.
+/// Reads MacroFactor nutrition (dietary energy + protein/carb/fat) out of Apple
+/// Health and assembles it into `[DailyRecord]` for the engine. (Body weight is
+/// intentionally not read — it comes from a dedicated scale app, e.g. Withings.)
 ///
 /// NOTE: this is the on-device producer. It compiles anywhere HealthKit is
 /// importable, but only returns data on a real device whose Health store has the
-/// MacroFactor/Withings samples + the read permission granted.
+/// MacroFactor samples + the read permission granted.
 @MainActor
 final class HealthKitService {
     enum HealthKitError: Error { case unavailable }
@@ -24,7 +25,6 @@ final class HealthKitService {
         HKQuantityType(.dietaryProtein),
         HKQuantityType(.dietaryCarbohydrates),
         HKQuantityType(.dietaryFatTotal),
-        HKQuantityType(.bodyMass),
     ]
 
     private var calendar: Calendar {
@@ -74,17 +74,15 @@ final class HealthKitService {
         async let proteinDays = dailySums(.dietaryProtein, unit: .gram(), start: start, anchor: anchor)
         async let carbDays = dailySums(.dietaryCarbohydrates, unit: .gram(), start: start, anchor: anchor)
         async let fatDays = dailySums(.dietaryFatTotal, unit: .gram(), start: start, anchor: anchor)
-        async let weightDays = dailyWeight(start: start)
 
         let energy = try await energyDays
         let protein = try await proteinDays
         let carb = try await carbDays
         let fat = try await fatDays
-        let weight = try await weightDays
 
-        let days = Set(energy.keys).union(protein.keys).union(carb.keys).union(fat.keys).union(weight.keys)
+        let days = Set(energy.keys).union(protein.keys).union(carb.keys).union(fat.keys)
         return days.sorted().map { day in
-            DailyRecord(date: day, weightKg: weight[day], kcalIn: energy[day],
+            DailyRecord(date: day, kcalIn: energy[day],
                         proteinG: protein[day], carbG: carb[day], fatG: fat[day])
         }
     }
@@ -124,46 +122,6 @@ final class HealthKitService {
             }
             store.execute(query)
         }
-    }
-
-    /// Latest-of-day body weight (kg), source-deduped preferring Withings (rule #5).
-    private func dailyWeight(start: Date) async throws -> [Date: Double] {
-        let type = HKQuantityType(.bodyMass)
-        let calendar = self.calendar
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: Date(), options: .strictStartDate)
-        let sort = [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: true)]
-
-        let samples: [HKQuantitySample] = try await withCheckedThrowingContinuation { continuation in
-            let query = HKSampleQuery(
-                sampleType: type,
-                predicate: predicate,
-                limit: HKObjectQueryNoLimit,
-                sortDescriptors: sort
-            ) { _, results, error in
-                if let error { continuation.resume(throwing: error); return }
-                continuation.resume(returning: (results as? [HKQuantitySample]) ?? [])
-            }
-            store.execute(query)
-        }
-
-        var byDay: [Date: HKQuantitySample] = [:]
-        for sample in samples {
-            let day = calendar.startOfDay(for: sample.endDate)
-            if let existing = byDay[day] {
-                byDay[day] = Self.preferred(existing, sample)
-            } else {
-                byDay[day] = sample
-            }
-        }
-        return byDay.mapValues { $0.quantity.doubleValue(for: .gramUnit(with: .kilo)) }
-    }
-
-    /// Prefer a Withings reading; otherwise the later one.
-    private static func preferred(_ a: HKQuantitySample, _ b: HKQuantitySample) -> HKQuantitySample {
-        let aWithings = a.sourceRevision.source.name.localizedCaseInsensitiveContains("Withings")
-        let bWithings = b.sourceRevision.source.name.localizedCaseInsensitiveContains("Withings")
-        if aWithings != bWithings { return aWithings ? a : b }
-        return a.endDate >= b.endDate ? a : b
     }
 }
 

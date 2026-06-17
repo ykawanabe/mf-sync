@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MF Sync MCP server — exposes the reconstructed cut review (trend weight,
-rate, projection, protein floor, calorie/PFC averages) as typed tools
-for any MCP agent. It's a thin wrapper: the math lives in MFSyncKit and is
-reached through the tested `mfsync` CLI (`--json`), so there's no second
-implementation to drift.
+"""MF Sync MCP server — exposes the recent intake review (protein-floor status
+and the calorie/PFC averages) as typed tools for any MCP agent. It's a thin
+wrapper: the math lives in MFSyncKit and is reached through the tested `mfsync`
+CLI (`--json`), so there's no second implementation to drift. (Body weight is
+not tracked here — read it from a dedicated scale source, e.g. Withings.)
 
 Run (also how .mcp.json launches it):
     uv run --python 3.13 --with mcp==1.28.0 mcp/mf_sync_mcp.py
@@ -65,16 +65,12 @@ def _data_dir() -> str | None:
 
 
 @mcp.tool()
-def cut_review(
-    target_kg: float | None = None,
-    protein_floor_g: float | None = None,
-) -> dict:
-    """Current MacroFactor cut review, reconstructed from the synced Apple Health
-    day-files: trend weight, rate (kg/wk & %/wk), projection to target,
-    protein-floor status, and the recent calorie/PFC averages."""
+def intake_review(protein_floor_g: float | None = None) -> dict:
+    """Current MacroFactor intake review, from the synced Apple Health day-files:
+    protein-floor status and the recent calorie/PFC averages over fully-logged
+    days. (No body weight — read that from a dedicated scale source, e.g.
+    Withings.)"""
     args: list[str] = []
-    if target_kg is not None:
-        args += ["--target", str(target_kg)]
     if protein_floor_g is not None:
         args += ["--protein-floor", str(protein_floor_g)]
     return _mfsync(args)
@@ -82,8 +78,8 @@ def cut_review(
 
 @mcp.tool()
 def recent_day_files(limit: int = 14) -> list:
-    """The raw recent day-files (weight + nutrition per day) the review is built
-    from — for inspecting the underlying data or doing custom analysis."""
+    """The raw recent day-files (nutrition per day) the review is built from — for
+    inspecting the underlying data or doing custom analysis."""
     base = _data_dir()
     if not base:
         return []

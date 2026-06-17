@@ -1,11 +1,11 @@
 import Foundation
 import MFSyncKit
 
-// mfsync — read the P0 producer's per-day JSON files (one YYYY-MM-DD.json per
-// day, dropped to iCloud Drive) and print the weekly cut review. No network:
-// just local file read → MFSyncKit → stdout.
+// mfsync — read the per-day JSON files (one YYYY-MM-DD.json per day, dropped to
+// iCloud Drive) and print the recent intake review. No network: just local file
+// read → MFSyncKit → stdout.
 //
-//   swift run mfsync [dir] [--target <kg>] [--protein-floor <g>] [--window <days>]
+//   swift run mfsync [dir] [--protein-floor <g>] [--window <days>]
 //
 // `dir` defaults to the iCloud MF-Sync folder (see p0/READ.md).
 
@@ -26,9 +26,8 @@ func runMfsync() {
     }
 
     let jsonOutput = hasFlag("--json")
-    let targetKg = flagValue("--target").flatMap(Double.init)
     let proteinFloor = flagValue("--protein-floor").flatMap(Double.init)
-    let window = flagValue("--window").flatMap(Int.init) ?? CutMetrics.defaultWindow
+    let window = flagValue("--window").flatMap(Int.init) ?? MetricsEngine.defaultWindow
 
     func hasDayFiles(_ path: String) -> Bool {
         let url = URL(fileURLWithPath: path, isDirectory: true)
@@ -78,13 +77,9 @@ func runMfsync() {
         return
     }
 
-    let config = MetricsEngine.Config(
-        targetKg: targetKg,
-        proteinFloorG: proteinFloor,
-        window: window
-    )
-    guard let review = MetricsEngine.cutReview(records, config: config) else {
-        print("mfsync: \(records.count) day(s) loaded, but none had a weigh-in")
+    let config = MetricsEngine.Config(proteinFloorG: proteinFloor, window: window)
+    guard let review = MetricsEngine.intakeReview(records, config: config) else {
+        print("mfsync: \(records.count) day(s) loaded, but none had logged intake")
         return
     }
 
@@ -97,16 +92,7 @@ func runMfsync() {
         var obj: [String: Any] = [
             "date": dateFmt.string(from: review.date),
             "days": records.count,
-            "trend_kg": review.trendKg,
         ]
-        if let rate = review.rate {
-            obj["rate_kg_per_week"] = rate.kgPerWeek
-            obj["rate_pct_per_week"] = rate.percentPerWeek
-        }
-        if let projection = review.projection {
-            obj["projection_days_to_target"] = projection.daysToTarget
-            obj["projection_eta"] = dateFmt.string(from: review.date.addingTimeInterval(projection.daysToTarget * 86_400))
-        }
         if let protein = review.latestProteinG { obj["protein_g"] = protein }
         if let met = review.proteinFloorMet { obj["protein_floor_met"] = met }
         if let kcal = review.meanIntakeKcal { obj["mean_intake_kcal"] = kcal }
@@ -120,18 +106,7 @@ func runMfsync() {
 
     func num(_ x: Double, _ digits: Int = 1) -> String { String(format: "%.\(digits)f", x) }
 
-    print("MF Sync — cut review (as of \(dateFmt.string(from: review.date)), \(records.count) days)")
-
-    if let rate = review.rate {
-        print("  Trend weight   \(num(review.trendKg, 2)) kg   (\(num(rate.kgPerWeek, 2)) kg/wk, \(num(rate.percentPerWeek, 2))%/wk)")
-    } else {
-        print("  Trend weight   \(num(review.trendKg, 2)) kg   (rate: need \u{2265}3 weigh-ins in the window)")
-    }
-
-    if let projection = review.projection {
-        let eta = dateFmt.string(from: review.date.addingTimeInterval(projection.daysToTarget * 86_400))
-        print("  Projection     \(num(projection.daysToTarget, 0)) d to target (\u{2248} \(eta))")
-    }
+    print("MF Sync — intake review (as of \(dateFmt.string(from: review.date)), \(records.count) days)")
 
     if let protein = review.latestProteinG {
         let mark = review.proteinFloorMet == true ? "\u{2713} above floor"

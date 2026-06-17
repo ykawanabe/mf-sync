@@ -1,23 +1,12 @@
 #!/bin/bash
-# Tier 2 — reconstruction accuracy vs the MacroFactor golden (docs/DEV_LOOP.md).
+# Tier 2 — reconstruction accuracy eval.
 #
-# The golden (a MacroFactor Quick Export, personal data) lives gitignored under
-# Evals/fixtures/. Until M3a's EvalRunner lands, this runs the trend baseline
-# golden — it scores the EWMA trend against the captured Withings series and
-# auto-skips when the fixture is absent (CI / a fresh clone), exiting 0 so the
-# pre-commit gate doesn't block when no golden exists yet.
-set -e
-
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
-FIXTURE="Evals/fixtures/withings-weight.local.json"
-
-if [ ! -f "$FIXTURE" ]; then
-    echo "==> eval: no golden fixture ($FIXTURE) — skipping."
-    echo "    Drop a MacroFactor Quick Export (Settings → Data and Privacy → Quick Export) to enable M3a."
-    exit 0
-fi
-
-echo "==> eval: trend baseline vs golden"
-swift test --filter Baseline
-
-echo "==> eval OK"
+# Body-weight trend reconstruction (and its MacroFactor golden) was removed: the
+# app now just surfaces MacroFactor's own logged nutrition out of Apple Health —
+# a passthrough of HealthKit's per-day sums, with nothing reconstructed to score.
+# Weight comes from a dedicated scale source (e.g. Withings), not from here.
+#
+# Kept as a no-op so the pre-commit gate / CI step stays valid; correctness now
+# lives entirely in the engine unit tests (swift test).
+echo "==> eval: no accuracy golden — intake is a passthrough of Apple Health sums (nothing to score)."
+exit 0

@@ -40,7 +40,6 @@ struct SyncService {
             "source": "mf-sync-app",
             "tz": statsTimeZone.identifier,
         ]
-        if let weightKg = record.weightKg { object["weight_kg"] = weightKg }
         if let kcalIn = record.kcalIn { object["kcal_in"] = kcalIn }
         if let proteinG = record.proteinG { object["protein_g"] = proteinG }
         if let carbG = record.carbG { object["carb_g"] = carbG }

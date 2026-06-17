@@ -6,7 +6,7 @@
 #   ./scripts/test.sh full    unit + app build + app tests + eval
 #
 # Extra args after the mode are forwarded to `swift test`, e.g.
-#   ./scripts/test.sh unit --filter TrendWeight
+#   ./scripts/test.sh unit --filter Decoding
 set -e
 
 MODE="${1:-fast}"; shift || true

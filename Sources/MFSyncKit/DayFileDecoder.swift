@@ -14,7 +14,6 @@ public enum DayFileDecoder {
     /// source, …) are ignored.
     public struct DayFile: Decodable, Equatable, Sendable {
         public let date: String
-        public let weightKg: Double?
         public let kcalIn: Double?
         public let proteinG: Double?
         public let carbG: Double?
@@ -22,7 +21,6 @@ public enum DayFileDecoder {
 
         enum CodingKeys: String, CodingKey {
             case date
-            case weightKg = "weight_kg"
             case kcalIn = "kcal_in"
             case proteinG = "protein_g"
             case carbG = "carb_g"
@@ -49,7 +47,6 @@ public enum DayFileDecoder {
                   let date = formatter.date(from: file.date) else { continue }
             byDay[date] = DailyRecord(
                 date: date,
-                weightKg: file.weightKg,
                 kcalIn: file.kcalIn,
                 proteinG: file.proteinG,
                 carbG: file.carbG,

@@ -73,11 +73,11 @@ open App/MFSync.xcodeproj
 
 ## Read your data
 
-Ask any MCP client (Claude Code, Claude desktop, …) for `cut_review`, or use the terminal:
+Ask any MCP client (Claude Code, Claude desktop, …) for `intake_review`, or use the terminal:
 
 ```bash
-swift run mfsync --target 64 --protein-floor 155   # human-readable
-swift run mfsync --json                            # structured
+swift run mfsync --protein-floor 155   # human-readable
+swift run mfsync --json                # structured
 ```
 
 See [README](README.md) for design, privacy, and limitations.
