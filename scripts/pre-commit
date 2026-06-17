@@ -1,6 +1,6 @@
 #!/bin/bash
 # MF Sync pre-commit gate (symlink to .git/hooks/pre-commit; install via
-# scripts/install-hooks.sh). Adapted from Iron Flow, incl. smart flake detection.
+# scripts/install-hooks.sh). Includes smart flake detection.
 #   1. swift test (engine) — must pass.
 #   2. eval.sh — scores vs the golden if one exists, else skips.
 #   3. iOS app: regenerate (xcodegen) + build + unit tests, IF the app exists.
@@ -42,7 +42,7 @@ if [ "$EXIT" -eq 0 ]; then
     echo "==> Build + tests passed."; exit 0
 fi
 
-# Distinguish real failures from simulator teardown crashes (Iron Flow trick):
+# Distinguish real failures from simulator teardown crashes:
 # the unambiguous markers always appear on a real failure even with -quiet.
 if ! echo "$OUT" | grep -qE '\*\* TEST FAILED \*\*|Failing tests:'; then
     echo "==> xcodebuild exited $EXIT but no test-failure markers (likely sim teardown). Treating as pass."

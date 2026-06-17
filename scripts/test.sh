@@ -1,5 +1,5 @@
 #!/bin/bash
-# MF Sync test runner — three speed tiers (mirrors Iron Flow).
+# MF Sync test runner — three speed tiers.
 #
 #   ./scripts/test.sh unit    engine unit tests only (swift test) — fast, no sim
 #   ./scripts/test.sh fast    unit + iOS app build (simulator)        [default]

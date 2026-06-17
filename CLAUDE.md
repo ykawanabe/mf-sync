@@ -5,9 +5,9 @@ lives in `CLAUDE.local.md`, which is gitignored.)
 
 ## What This Is
 
-A native iOS app that reads **MacroFactor** nutrition + body weight out of **Apple Health**, then reconstructs **expenditure (TDEE)** and **trend weight** (the two values MacroFactor computes but does not sync), to power a cut review consumable by an agent. No backend, no account, no network — data stays on device / in iCloud.
+A native iOS app that reads MacroFactor nutrition and body weight out of Apple Health, then reconstructs the two values MacroFactor computes but doesn't sync — expenditure (TDEE) and trend weight — to power a cut review an agent can consume. No backend, no account, no network; data stays on device or in iCloud.
 
-**Why this architecture:** MacroFactor killed third-party API access (Firebase App Check enforcement, May 2026 → every live client `401`s). No official API. The only durable, no-extra-app path is HealthKit; macOS has no HealthKit, so a native iOS app is the only way to read it with one permission.
+**Why this architecture:** MacroFactor killed third-party API access (Firebase App Check enforcement, May 2026, so every live client now `401`s) and has no official API. That leaves HealthKit as the only durable, no-extra-app path, and macOS has no HealthKit, so a native iOS app is the only way to read it with one permission.
 
 ## Tech Stack
 
@@ -71,7 +71,7 @@ M0–M5 complete:
 - **App** — HealthKit read (energy/protein/carb/fat + bodyMass, source-dedup) → iCloud JSON, background delivery, dashboard.
 - **CLI + local MCP** — read the day-files → cut review.
 
-**Design: trend-first.** Trend weight + rate + projection is the validated core; **expenditure is a *guarded* estimate** (with a manual-MacroFactor-expenditure fallback) that self-suppresses when intake data is too incomplete to trust — never a hard product gate. MacroFactor's adaptive *targets* are not synced to Apple Health, so they're a manual input.
+**Design: trend-first.** Trend weight, rate, and projection are the validated core. Expenditure is a *guarded* estimate (with a manual-MacroFactor-expenditure fallback) that self-suppresses when intake data is too incomplete to trust; it's never a hard product gate. MacroFactor's adaptive *targets* aren't synced to Apple Health, so they're a manual input.
 
 ## Setup
 

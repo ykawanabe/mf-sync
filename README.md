@@ -1,17 +1,17 @@
 # MF Sync
 
-Reconstruct **MacroFactor**'s two computed-but-unsynced numbers — **expenditure (TDEE)** and **trend weight** — from the nutrition + body-weight data MacroFactor writes into **Apple Health**, on device, with no API and no extra apps. Surfaces a weekly cut review on the phone, on the command line, and as an MCP tool for AI agents.
+MacroFactor computes two numbers it never syncs anywhere: expenditure (TDEE) and trend weight. MF Sync rebuilds both, on your phone, from the nutrition and body-weight data MacroFactor *does* write into Apple Health. No API, no extra apps. You get a weekly cut review in three places: on the phone, on the command line, and as an MCP tool an AI agent can call.
 
 ## Why
 
-MacroFactor has no public API, and in May 2026 it enforced Firebase App Check, so every third-party client now gets `401`. The only durable, no-extra-app path to your data is **HealthKit** — and macOS has no HealthKit. So the producer is a small native iOS app: it reads Health on device and writes one tiny JSON file per day to iCloud, where a Mac (or an agent) reads it back and reconstructs the metrics MacroFactor doesn't export.
+MacroFactor has no public API, and in May 2026 it turned on Firebase App Check, so every third-party client now gets a `401`. That leaves HealthKit as the only durable way to get your data out, except macOS has no HealthKit. So the producer is a small native iOS app. It reads Health on the phone and writes one tiny JSON file per day to iCloud; a Mac (or an agent) reads those back and reconstructs what MacroFactor won't export.
 
 ```
 iPhone:  MacroFactor → Apple Health → [MFSync app] → iCloud (one JSON/day)
 Mac:     iCloud files → MFSyncKit (engine) → cut review  (CLI · MCP · agent)
 ```
 
-What Apple Health carries: calories, protein/carb/fat, body weight. What it does **not**: MacroFactor's *expenditure* and *trend weight* (reconstructed here via EWMA + a CICO energy-balance regression), and its *adaptive targets* (not synced — a manual input).
+What Apple Health carries: calories, protein/carb/fat, body weight. What it doesn't: MacroFactor's *expenditure* and *trend weight* (reconstructed here via EWMA plus a CICO energy-balance regression), and its *adaptive targets* (not synced, so a manual input).
 
 ## Components
 
@@ -22,7 +22,7 @@ What Apple Health carries: calories, protein/carb/fat, body weight. What it does
 
 ## Design
 
-**Trend-first.** Trend weight + rate + projection are the validated core. **Expenditure is a *guarded* estimate**: it self-suppresses when intake logging is incomplete (forgotten days), and you can supply MacroFactor's own expenditure number instead (`--expenditure`). It's never a hard gate.
+**Trend-first.** Trend weight, rate, and projection are the validated core. Expenditure is a *guarded* estimate: it self-suppresses when intake logging is incomplete (forgotten days), and you can feed in MacroFactor's own expenditure number instead (`--expenditure`). It's never a hard gate.
 
 ## Requirements
 
@@ -70,11 +70,11 @@ No network, no account, no backend. Health data flows phone → your iCloud → 
 
 ## Limitations & disclaimer
 
-- **Not affiliated** with, endorsed by, or connected to **MacroFactor** or **Stronger By Science**. "MacroFactor" is their trademark. This project only reads data *you* exported to Apple Health and reconstructs metrics locally.
-- The **expenditure figure is an independent estimate** (CICO energy-balance), **not** MacroFactor's official adaptive number — and its accuracy is **not yet validated** against a MacroFactor export. Treat it as a guide; supply MacroFactor's own number with `--expenditure` when you want a trusted deficit.
-- Expenditure/deficit need **complete daily logging** — they self-suppress (show "insufficient") until the window is fully logged.
-- iCloud + HealthKit on a real device require a **paid Apple Developer account**.
-- The CLI/MCP consumer is **macOS-only**; the producer app is **iOS**.
+- **Not affiliated** with, endorsed by, or connected to MacroFactor or Stronger By Science. "MacroFactor" is their trademark. This project only reads data *you* exported to Apple Health and reconstructs metrics locally.
+- The expenditure figure is an independent CICO energy-balance estimate, *not* MacroFactor's official adaptive number, and its accuracy is **not yet validated** against a MacroFactor export. Treat it as a guide; supply MacroFactor's own number with `--expenditure` when you want a trusted deficit.
+- Expenditure and deficit need complete daily logging. They self-suppress (show "insufficient") until the window is fully logged.
+- iCloud and HealthKit on a real device require a paid Apple Developer account.
+- The CLI/MCP consumer is macOS-only; the producer app is iOS.
 
 ## License
 
