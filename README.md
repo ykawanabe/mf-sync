@@ -1,6 +1,6 @@
 # MF Sync
 
-MacroFactor computes two numbers it never syncs anywhere: expenditure (TDEE) and trend weight. MF Sync rebuilds both, on your phone, from the nutrition and body-weight data MacroFactor *does* write into Apple Health. No API, no extra apps. You get a weekly cut review in three places: on the phone, on the command line, and as an MCP tool an AI agent can call.
+MacroFactor computes a trend weight it never syncs anywhere. MF Sync rebuilds it, on your phone, from the nutrition and body-weight data MacroFactor *does* write into Apple Health — then derives your rate of change and a projection to your goal. No API, no extra apps. You get a weekly cut review in three places: on the phone, on the command line, and as an MCP tool an AI agent can call.
 
 ## Why
 
@@ -11,18 +11,18 @@ iPhone:  MacroFactor → Apple Health → [MFSync app] → iCloud (one JSON/day)
 Mac:     iCloud files → MFSyncKit (engine) → cut review  (CLI · MCP · agent)
 ```
 
-What Apple Health carries: calories, protein/carb/fat, body weight. What it doesn't: MacroFactor's *expenditure* and *trend weight* (reconstructed here via EWMA plus a CICO energy-balance regression), and its *adaptive targets* (not synced, so a manual input).
+What Apple Health carries: calories, protein/carb/fat, body weight. What it doesn't: MacroFactor's *trend weight* (reconstructed here via EWMA) and its *adaptive targets* (not synced, so a manual input).
 
 ## Components
 
-- **`MFSyncKit`** — pure SwiftPM engine (no HealthKit/UIKit): trend EWMA, rolling-regression expenditure, cut metrics (rate / deficit / projection), calorie + PFC averages. Fully unit-tested.
+- **`MFSyncKit`** — pure SwiftPM engine (no HealthKit/UIKit): trend EWMA, cut metrics (rate / projection), calorie + PFC averages. Fully unit-tested.
 - **`MFSync`** — thin SwiftUI iOS app (xcodegen): reads Health → writes per-day JSON to its iCloud container, background-delivery refresh, a dashboard.
 - **`mfsync`** — CLI: reads the day-files → prints the cut review (`--json` for agents).
 - **`mcp/mf_sync_mcp.py`** — a local stdio MCP server exposing the cut review as typed tools.
 
 ## Design
 
-**Trend-first.** Trend weight, rate, and projection are the validated core. Expenditure is a *guarded* estimate: it self-suppresses when intake logging is incomplete (forgotten days), and you can feed in MacroFactor's own expenditure number instead (`--expenditure`). It's never a hard gate.
+**Trend-first.** Trend weight, rate, and projection are the validated core — they reproduce MacroFactor's trend to a few grams. The cut review pairs them with your recent calorie/PFC averages and protein-floor status.
 
 ## Requirements
 
@@ -31,6 +31,8 @@ What Apple Health carries: calories, protein/carb/fat, body weight. What it does
 - A MacroFactor account exporting to Apple Health; a paid Apple Developer account if you want the iCloud container on device.
 
 ## Setup
+
+**Just want the steps?** See [QUICKSTART.md](QUICKSTART.md) — follow it top to bottom.
 
 ```bash
 # 1. Engine — runs anywhere, no setup:
@@ -71,8 +73,7 @@ No network, no account, no backend. Health data flows phone → your iCloud → 
 ## Limitations & disclaimer
 
 - **Not affiliated** with, endorsed by, or connected to MacroFactor or Stronger By Science. "MacroFactor" is their trademark. This project only reads data *you* exported to Apple Health and reconstructs metrics locally.
-- The expenditure figure is an independent CICO energy-balance estimate, *not* MacroFactor's official adaptive number, and its accuracy is **not yet validated** against a MacroFactor export. Treat it as a guide; supply MacroFactor's own number with `--expenditure` when you want a trusted deficit.
-- Expenditure and deficit need complete daily logging. They self-suppress (show "insufficient") until the window is fully logged.
+- The trend weight is reconstructed locally via EWMA; it is *not* MacroFactor's official number, though it reproduces it closely on real data. Treat the rate and projection as a guide.
 - iCloud and HealthKit on a real device require a paid Apple Developer account.
 - The CLI/MCP consumer is macOS-only; the producer app is iOS.
 

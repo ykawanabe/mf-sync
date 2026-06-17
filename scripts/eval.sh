@@ -21,4 +21,3 @@ echo "==> eval: trend baseline vs golden"
 swift test --filter Baseline
 
 echo "==> eval OK"
-echo "    Note: expenditure accuracy vs MF (MAE ≤100 kcal) = M3b — pending the Quick Export CSV + ~2wk forward daily data."

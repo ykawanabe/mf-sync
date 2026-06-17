@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MFSyncKit
 
-@Suite("CutMetrics — rate, deficit, projection")
+@Suite("CutMetrics — rate, projection")
 struct CutMetricsTests {
     private func isClose(_ a: Double, _ b: Double, tol: Double = 1e-9) -> Bool { abs(a - b) <= tol }
     private func day(_ n: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(n) * 86_400) }
@@ -32,17 +32,6 @@ struct CutMetricsTests {
     @Test("rate needs at least two in-window points")
     func rateNilWhenSparse() {
         #expect(CutMetrics.rate([DailyRecord(date: day(0), weightKg: 66.0)]) == nil)
-    }
-
-    @Test("deficit equals expenditure minus mean intake")
-    func deficitMatchesEnergyGap() throws {
-        let rho = 7700.0, E = 2500.0, intake = 2000.0
-        let slopePerDay = (intake - E) / rho
-        let records = (0..<60).map {
-            DailyRecord(date: day($0), weightKg: 70.0 + slopePerDay * Double($0), kcalIn: intake)
-        }
-        let deficit = try #require(CutMetrics.deficit(records, rho: rho, window: 14))
-        #expect(abs(deficit - (E - intake)) < 12)   // ≈ 500 kcal/day
     }
 
     @Test("projection estimates days to a target at the current rate")
@@ -75,12 +64,5 @@ struct CutMetricsTests {
             DailyRecord(date: day(1), weightKg: 66.1),
         ]
         #expect(CutMetrics.rate(records) == nil)
-    }
-
-    @Test("manual-expenditure deficit = expenditure − mean intake")
-    func manualDeficit() throws {
-        let records = (0..<14).map { DailyRecord(date: day($0), weightKg: 66.0, kcalIn: 1900) }
-        let deficit = try #require(CutMetrics.deficit(records, expenditureKcal: 2400, window: 14))
-        #expect(isClose(deficit, 500))   // 2400 − 1900
     }
 }

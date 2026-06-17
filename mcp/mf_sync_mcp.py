@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """MF Sync MCP server — exposes the reconstructed cut review (trend weight,
-rate, guarded expenditure, deficit, projection, protein floor) as typed tools
+rate, projection, protein floor, calorie/PFC averages) as typed tools
 for any MCP agent. It's a thin wrapper: the math lives in MFSyncKit and is
 reached through the tested `mfsync` CLI (`--json`), so there's no second
 implementation to drift.
@@ -68,20 +68,15 @@ def _data_dir() -> str | None:
 def cut_review(
     target_kg: float | None = None,
     protein_floor_g: float | None = None,
-    manual_expenditure_kcal: float | None = None,
 ) -> dict:
     """Current MacroFactor cut review, reconstructed from the synced Apple Health
-    day-files: trend weight, rate (kg/wk & %/wk), guarded expenditure + deficit,
-    projection to target, and protein-floor status. Expenditure self-suppresses
-    when intake data is too incomplete to trust. Pass manual_expenditure_kcal to
-    use MacroFactor's own expenditure number for the deficit."""
+    day-files: trend weight, rate (kg/wk & %/wk), projection to target,
+    protein-floor status, and the recent calorie/PFC averages."""
     args: list[str] = []
     if target_kg is not None:
         args += ["--target", str(target_kg)]
     if protein_floor_g is not None:
         args += ["--protein-floor", str(protein_floor_g)]
-    if manual_expenditure_kcal is not None:
-        args += ["--expenditure", str(manual_expenditure_kcal)]
     return _mfsync(args)
 
 

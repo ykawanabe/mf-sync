@@ -1,14 +1,14 @@
 import Foundation
 
 /// One day's measured inputs, already bucketed by a fixed stats-timezone upstream
-/// (see CLAUDE.md dev rule #6). M1 only needs the body-weight reading; nutrition
-/// fields arrive with the expenditure estimator in M2.
+/// (see CLAUDE.md dev rule #6). Carries the body-weight reading plus the day's
+/// nutrition, used for the calorie/PFC averages and protein-floor status.
 public struct DailyRecord: Equatable, Sendable {
     public let date: Date
     /// Source-deduped scale weight in kilograms, or nil if the day has no reading.
     public let weightKg: Double?
     /// Total energy in (kcal) for the day — the MacroFactor sum — or nil if the
-    /// day has no logged intake. Used by the expenditure estimator (M2).
+    /// day has no logged intake. Drives the calorie average and complete-day filter.
     public let kcalIn: Double?
     /// Macros (g) for the day — protein/carbohydrate/fat — for the PFC averages
     /// in the cut review. nil if not logged.

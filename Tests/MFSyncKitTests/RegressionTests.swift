@@ -25,9 +25,9 @@ struct RegressionTests {
         #expect(isClose(line.slopeStdError, 0.34641016151377546, tol: 1e-12))
     }
 
-    @Test("negative slope is recovered (the expenditure sign case)")
+    @Test("negative slope is recovered")
     func negativeSlope() throws {
-        // y = -100x + 5000 — mirrors E = -slope in the expenditure fit
+        // y = -100x + 5000
         let line = try #require(Regression.ols(x: [0, 1, 2, 3], y: [5000, 4900, 4800, 4700]))
         #expect(isClose(line.slope, -100.0))
         #expect(isClose(line.intercept, 5000.0))

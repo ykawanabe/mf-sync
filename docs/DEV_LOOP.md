@@ -19,27 +19,25 @@ swift test                                   # whole package (<1s)
 - Pure functions only here — `MetricsEngine`, EWMA, regression, cut metrics. No HealthKit, no I/O.
 - This is where TDD discipline applies: test first, implement to green.
 
-## Tier 2 — Eval loop (reconstruction accuracy vs MacroFactor)
-Run when engine math changes (α, window W, ρ, estimator). The question it answers: does our reconstruction reproduce MacroFactor's expenditure and trend within tolerance? In other words, is the number good enough to trust on a cut?
+## Tier 2 — Eval loop (trend accuracy vs MacroFactor)
+Run when engine math changes (α, window W). The question it answers: does our reconstruction reproduce MacroFactor's trend within tolerance? In other words, is the number good enough to trust on a cut?
 
 ```bash
 ./scripts/eval.sh        # loads golden fixtures, runs engine, prints scorecard, exits 0/1
 ```
 
-**Ground truth:** a **MacroFactor Quick Export** CSV (columns include `expenditure`, `weight trend`, `scale weight`, `calories`). Checked into `Evals/fixtures/` (owner's own data).
+**Ground truth:** a **MacroFactor Quick Export** CSV (columns include `weight trend`, `scale weight`, `calories`). Checked into `Evals/fixtures/` (owner's own data).
 
-**Eval case** = a date-ordered series of raw inputs `(date, kcal_in, scale_weight)` plus the expected `(mf_expenditure, mf_trend)` per day. Runner feeds raw inputs through `MetricsEngine`, compares to MF's columns, scores:
+**Eval case** = a date-ordered series of raw inputs `(date, kcal_in, scale_weight)` plus the expected `mf_trend` per day. Runner feeds raw inputs through `MetricsEngine`, compares to MF's columns, scores:
 
 | Metric | Definition | Initial tolerance |
 |---|---|---|
 | trend max abs err | max_d \|trend_ours − mf_trend\| | ≤ 0.10 kg |
-| expenditure MAE | mean_d \|E_ours − mf_exp\| (after warmup) | ≤ 100 kcal |
-| expenditure bias | mean_d (E_ours − mf_exp) | \|bias\| ≤ 50 kcal |
 | rate sign agreement | sign(slope_ours) == sign(mf slope) | 100% after warmup |
 
-- **Warmup:** ignore first 14 days (estimator + glycogen/water noise). Logged, not silently dropped.
+- **Warmup:** ignore first 14 days (EWMA + glycogen/water noise). Logged, not silently dropped.
 - Output: per-metric pass/fail, the error numbers, and a `PASS/FAIL` summary line (e.g. `N/N eval cases passed`).
-- Tuning: adjust α / W / ρ to hit tolerances; the eval IS how we discover whether the simple estimator suffices or we need the Kalman upgrade.
+- Tuning: adjust α / W to hit tolerances.
 - Deterministic and free (no API), so it can run in pre-commit/CI once a golden exists.
 
 ## Tier 3 — Gate (pre-commit + CI)

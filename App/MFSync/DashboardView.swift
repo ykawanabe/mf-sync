@@ -8,6 +8,7 @@ final class DashboardViewModel: ObservableObject {
     @Published var phase: Phase = .idle
     @Published var asOf: String = ""
     @Published var review: CutReview?
+    @Published var records: [DailyRecord] = []
 
     // Default cut config — adjust to your own goal weight + protein floor.
     var config = MetricsEngine.Config(targetKg: 63.5, proteinFloorG: 155)
@@ -20,6 +21,7 @@ final class DashboardViewModel: ObservableObject {
             try await health.requestAuthorization()
             let records = try await health.readRecords()
             try SyncService().write(records)
+            self.records = records
             guard let review = MetricsEngine.cutReview(records, config: config) else {
                 phase = .failed("No weigh-in yet — log a weight in MacroFactor / Withings, then sync again.")
                 return
@@ -32,15 +34,12 @@ final class DashboardViewModel: ObservableObject {
         }
     }
 
-    /// Populate with a sample review for previews / `--demo` screenshots.
+    /// Populate with a sample review + day history for previews / `--demo` screenshots.
     func loadDemo() {
         review = CutReview(
             date: Date(timeIntervalSince1970: 1_781_568_000),
             trendKg: 70.12,
             rate: CutMetrics.Rate(kgPerWeek: -0.45, percentPerWeek: -0.68),
-            expenditure: Expenditure.Estimate(kcalPerDay: 2480, stdError: 60, sampleDays: 14, calendarSpanDays: 13),
-            manualExpenditureKcal: nil,
-            deficitKcal: 480,
             projection: CutMetrics.Projection(daysToTarget: 38, kgPerWeek: -0.45),
             latestProteinG: 168,
             proteinFloorMet: true,
@@ -49,8 +48,27 @@ final class DashboardViewModel: ObservableObject {
             meanCarbG: 195,
             meanFatG: 62
         )
+        records = Self.demoRecords()
         asOf = "2026-06-16"
         phase = .ready
+    }
+
+    private static func demoRecords() -> [DailyRecord] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = DayFileDecoder.defaultStatsTimeZone
+        let today = calendar.startOfDay(for: Date())
+        return (0..<75).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let logged = offset % 3 != 2
+            return DailyRecord(
+                date: day,
+                weightKg: offset.isMultiple(of: 2) ? 66.4 + Double(offset) * 0.02 : nil,
+                kcalIn: logged ? 1850 + Double(offset % 7) * 60 : nil,
+                proteinG: logged ? 150 + Double(offset % 5) * 4 : nil,
+                carbG: logged ? 190 + Double(offset % 6) * 8 : nil,
+                fatG: logged ? 52 + Double(offset % 4) * 3 : nil
+            )
+        }
     }
 
     nonisolated static func dateString(_ date: Date) -> String {
@@ -77,19 +95,22 @@ struct DashboardView: View {
     @StateObject private var model = DashboardViewModel()
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Theme.bgTop, Theme.bgBottom],
-                           startPoint: .top, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
+        NavigationStack {
+            ZStack {
+                LinearGradient(colors: [Theme.bgTop, Theme.bgBottom],
+                               startPoint: .top, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                ScrollView { content.padding(20) }
-                syncButton.padding(.horizontal, 20).padding(.bottom, 8)
+                VStack(spacing: 0) {
+                    ScrollView { content.padding(20) }
+                    syncButton.padding(.horizontal, 20).padding(.bottom, 8)
+                }
             }
-        }
-        .preferredColorScheme(.dark)
-        .task {
-            if CommandLine.arguments.contains("--demo") { model.loadDemo() }
+            .preferredColorScheme(.dark)
+            .toolbar(.hidden, for: .navigationBar)
+            .task {
+                if CommandLine.arguments.contains("--demo") { model.loadDemo() }
+            }
         }
     }
 
@@ -120,8 +141,13 @@ struct DashboardView: View {
                 }
             }
             Spacer()
-            Image(systemName: "chart.line.downtrend.xyaxis")
-                .font(.title2).foregroundStyle(Theme.accent)
+            NavigationLink {
+                DailyDataView(records: model.records)
+            } label: {
+                Image(systemName: "calendar")
+                    .font(.title2).foregroundStyle(Theme.accent)
+            }
+            .accessibilityLabel("Daily data")
         }
         .padding(.bottom, 8)
     }
@@ -152,13 +178,6 @@ struct DashboardView: View {
 
         // Metric cards
         VStack(spacing: 12) {
-            expenditureCard(review)
-            if let deficit = review.deficitKcal {
-                MetricCard(icon: "flame", title: "Deficit",
-                           value: "\(num(deficit, 0)) kcal/day",
-                           subtitle: deficit > 0 ? "in a deficit" : "surplus",
-                           tint: deficit > 0 ? Theme.accent : Theme.warn)
-            }
             if let kcal = review.meanIntakeKcal {
                 let pfc = [("P", review.meanProteinG), ("C", review.meanCarbG), ("F", review.meanFatG)]
                     .compactMap { label, value in value.map { "\(label) \(num($0, 0))g" } }
@@ -183,20 +202,6 @@ struct DashboardView: View {
             }
         }
         .padding(.top, 4)
-    }
-
-    @ViewBuilder private func expenditureCard(_ review: CutReview) -> some View {
-        if let manual = review.manualExpenditureKcal {
-            MetricCard(icon: "bolt", title: "Expenditure",
-                       value: "\(num(manual, 0)) kcal/day", subtitle: "manual · from MacroFactor", tint: Theme.accent)
-        } else if let e = review.expenditure {
-            MetricCard(icon: "bolt", title: "Expenditure",
-                       value: "\(num(e.kcalPerDay, 0)) ± \(num(1.96 * e.stdError, 0)) kcal/day",
-                       subtitle: "\(e.sampleDays) pts / \(num(e.calendarSpanDays, 0)) d · line-fit band", tint: Theme.accent)
-        } else {
-            MetricCard(icon: "bolt.slash", title: "Expenditure",
-                       value: "Insufficient data", subtitle: "needs a fully-logged window", tint: .white.opacity(0.6))
-        }
     }
 
     private var syncButton: some View {

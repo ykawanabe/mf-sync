@@ -1,10 +1,14 @@
 import Foundation
 
-/// Cut-review readouts derived from the trend + expenditure reconstruction:
-/// how fast the trend is moving, the energy deficit driving it, and when it
-/// reaches a target. (Stub: real implementation comes after the tests fail.)
+/// Cut-review readouts derived from the trend reconstruction: how fast the
+/// trend is moving and when it reaches a target.
 public enum CutMetrics {
     public static let defaultWindow = 14
+
+    /// Energy in below this (kcal/day) is treated as a forgotten / under-logged
+    /// day, not a real low day — no real eating day is under ~1000 kcal. Used to
+    /// exclude partial days from the protein-floor and PFC-average logic.
+    public static let minDailyIntakeKcal = 1000.0
 
     public struct Rate: Equatable, Sendable {
         public let kgPerWeek: Double          // negative = losing
@@ -45,30 +49,6 @@ public enum CutMetrics {
         return Rate(kgPerWeek: kgPerWeek, percentPerWeek: kgPerWeek / latestTrend * 100)
     }
 
-    /// Reconstructed expenditure minus mean in-window intake (kcal/day).
-    /// Positive = the trailing window is in an energy deficit.
-    public static func deficit(
-        _ records: [DailyRecord],
-        rho: Double = Expenditure.defaultRho,
-        window: Int = defaultWindow
-    ) -> Double? {
-        guard let (_, estimate) = Expenditure.latest(records, rho: rho, window: window),
-              let meanIntake = windowMeanIntake(records, window: window) else { return nil }
-        return estimate.kcalPerDay - meanIntake
-    }
-
-    /// Deficit against a manually supplied expenditure — the reframe fallback
-    /// where the owner reads MacroFactor's own expenditure off the app and
-    /// provides it instead of trusting the reconstruction.
-    public static func deficit(
-        _ records: [DailyRecord],
-        expenditureKcal: Double,
-        window: Int = defaultWindow
-    ) -> Double? {
-        guard let meanIntake = windowMeanIntake(records, window: window) else { return nil }
-        return expenditureKcal - meanIntake
-    }
-
     /// Days until the trend reaches `targetKg` at the current rate, or nil if the
     /// trend is flat or moving away from the target.
     public static func projection(
@@ -87,18 +67,6 @@ public enum CutMetrics {
 
         let weeksToTarget = abs(gap) / abs(perWeek)
         return Projection(daysToTarget: weeksToTarget * 7, kgPerWeek: perWeek)
-    }
-
-    /// Mean of in-window daily intake (kcal), or nil if no in-window day logged intake.
-    private static func windowMeanIntake(_ records: [DailyRecord], window: Int) -> Double? {
-        let windowed = windowedTrend(records, window: window)
-        var intakeByDate: [Date: Double] = [:]
-        for record in records where record.kcalIn != nil {
-            intakeByDate[record.date] = record.kcalIn
-        }
-        let intakes = windowed.compactMap { intakeByDate[$0.date] }
-        guard !intakes.isEmpty else { return nil }
-        return intakes.reduce(0, +) / Double(intakes.count)
     }
 
     /// Trend points within the trailing `window` days of the latest measurement.

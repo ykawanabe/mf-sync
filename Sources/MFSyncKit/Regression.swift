@@ -1,8 +1,7 @@
 import Foundation
 
-/// Ordinary least squares for the expenditure estimator — fits `y = slope·x +
-/// intercept` and reports the slope's standard error (which becomes the
-/// expenditure confidence band).
+/// Ordinary least squares for the trend-rate fit — fits `y = slope·x +
+/// intercept` and reports the slope's standard error.
 public enum Regression {
     public struct Line: Equatable, Sendable {
         public let slope: Double

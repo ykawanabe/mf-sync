@@ -5,11 +5,9 @@ import MFSyncKit
 // day, dropped to iCloud Drive) and print the weekly cut review. No network:
 // just local file read → MFSyncKit → stdout.
 //
-//   swift run mfsync [dir] [--target <kg>] [--protein-floor <g>]
-//                          [--expenditure <kcal>] [--window <days>]
+//   swift run mfsync [dir] [--target <kg>] [--protein-floor <g>] [--window <days>]
 //
-// `dir` defaults to the iCloud MF-Sync folder (see p0/READ.md). `--expenditure`
-// supplies MacroFactor's own number for the deficit (the trend-first fallback).
+// `dir` defaults to the iCloud MF-Sync folder (see p0/READ.md).
 
 func runMfsync() {
     var args = Array(CommandLine.arguments.dropFirst())
@@ -30,8 +28,7 @@ func runMfsync() {
     let jsonOutput = hasFlag("--json")
     let targetKg = flagValue("--target").flatMap(Double.init)
     let proteinFloor = flagValue("--protein-floor").flatMap(Double.init)
-    let manualExpenditure = flagValue("--expenditure").flatMap(Double.init)
-    let window = flagValue("--window").flatMap(Int.init) ?? Expenditure.defaultWindow
+    let window = flagValue("--window").flatMap(Int.init) ?? CutMetrics.defaultWindow
 
     func hasDayFiles(_ path: String) -> Bool {
         let url = URL(fileURLWithPath: path, isDirectory: true)
@@ -84,7 +81,6 @@ func runMfsync() {
     let config = MetricsEngine.Config(
         targetKg: targetKg,
         proteinFloorG: proteinFloor,
-        manualExpenditureKcal: manualExpenditure,
         window: window
     )
     guard let review = MetricsEngine.cutReview(records, config: config) else {
@@ -107,14 +103,6 @@ func runMfsync() {
             obj["rate_kg_per_week"] = rate.kgPerWeek
             obj["rate_pct_per_week"] = rate.percentPerWeek
         }
-        if let estimate = review.expenditure {
-            obj["expenditure_kcal"] = estimate.kcalPerDay
-            obj["expenditure_band_95_kcal"] = 1.96 * estimate.stdError
-            obj["expenditure_sample_days"] = estimate.sampleDays
-            obj["expenditure_span_days"] = estimate.calendarSpanDays
-        }
-        if let manual = review.manualExpenditureKcal { obj["manual_expenditure_kcal"] = manual }
-        if let deficit = review.deficitKcal { obj["deficit_kcal"] = deficit }
         if let projection = review.projection {
             obj["projection_days_to_target"] = projection.daysToTarget
             obj["projection_eta"] = dateFmt.string(from: review.date.addingTimeInterval(projection.daysToTarget * 86_400))
@@ -138,20 +126,6 @@ func runMfsync() {
         print("  Trend weight   \(num(review.trendKg, 2)) kg   (\(num(rate.kgPerWeek, 2)) kg/wk, \(num(rate.percentPerWeek, 2))%/wk)")
     } else {
         print("  Trend weight   \(num(review.trendKg, 2)) kg   (rate: need \u{2265}3 weigh-ins in the window)")
-    }
-
-    if let manual = review.manualExpenditureKcal {
-        print("  Expenditure    \(num(manual, 0)) kcal/day   (manual, from MacroFactor)")
-    } else if let estimate = review.expenditure {
-        let band = num(1.96 * estimate.stdError, 0)
-        print("  Expenditure    \(num(estimate.kcalPerDay, 0)) kcal/day   \u{00B1}\(band) (95%, line-fit only) [\(estimate.sampleDays) pts / \(num(estimate.calendarSpanDays, 0)) d]")
-    } else {
-        print("  Expenditure    (insufficient data \u{2014} needs \u{2265}3 weigh-ins + intake in the window)")
-    }
-
-    if let deficit = review.deficitKcal {
-        let tag = deficit > 0 ? "  (in a deficit)" : deficit < 0 ? "  (in a surplus)" : ""
-        print("  Deficit        \(num(deficit, 0)) kcal/day\(tag)")
     }
 
     if let projection = review.projection {
