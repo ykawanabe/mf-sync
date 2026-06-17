@@ -21,7 +21,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>MF Sync reads your MacroFactor nutrition and body weight from Apple Health to reconstruct your trend weight and cut review. Data stays on device / in your iCloud.</string>
+	<string>MF Sync reads your MacroFactor food log (calories and protein/carb/fat) from Apple Health to show it as a per-day list. Data stays on device / in your iCloud.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchScreen</key>

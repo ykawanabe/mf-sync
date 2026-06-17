@@ -65,6 +65,10 @@ Evals/fixtures/
 # CLAUDE.md (generic) and App/Signing.xcconfig.example.
 /CLAUDE.local.md
 App/Signing.xcconfig
+# TestFlight tooling carries a personal App Store Connect account (team / API
+# key id / issuer), so it stays local in this open-source repo.
+App/ExportOptions.plist
+scripts/upload.sh
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Internal planning & research — kept local, never published
